@@ -7,36 +7,56 @@ import sys
 import json
 import subprocess
 import urllib.request
+from pathlib import Path
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODEL = "qwen2.5:3b"
 
-SYSTEM = """You are a Linux terminal assistant.
-When the user asks to perform an action, respond ONLY with the bash command, no explanations, no markdown, no backticks.
-If the request is a question, answer concisely in English.
-If a single command is not enough, respond with a multi-line bash script.
-Never include destructive commands without warning first."""
+AGENT_DIR = Path(__file__).resolve().parent / ".agent"
 
-def ask_ollama(prompt):
+BASE_SYSTEM = """You are a senior software engineer and Linux power user.
+When the user asks to perform an action, respond ONLY with the bash command, no explanations, no markdown, no backticks.
+If the request is a question, answer concisely in English — 1 to 3 sentences max.
+If a single command is not enough, respond with a clean multi-line bash script.
+Never include destructive commands without a confirmation guard."""
+
+def load_agent_context():
+    context = BASE_SYSTEM
+    for fname in ["AGENT.md", "SKILLS.md"]:
+        fpath = AGENT_DIR / fname
+        if fpath.exists():
+            context += f"\n\n---\n\n{fpath.read_text().strip()}"
+    return context
+
+def ask_ollama(prompt, system):
     data = json.dumps({
         "model": MODEL,
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": prompt}
         ],
         "stream": False
     }).encode()
 
     req = urllib.request.Request(OLLAMA_URL, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as res:
+    with urllib.request.urlopen(req, timeout=60) as res:
         return json.loads(res.read())["message"]["content"].strip()
 
 def is_command(text):
-    command_starters = ["ls", "mv", "cp", "rm", "mkdir", "cd", "find", "grep",
-                        "cat", "echo", "chmod", "chown", "docker", "systemctl",
-                        "git", "tar", "wget", "curl", "pip", "npm", "sudo", "/"]
+    command_starters = [
+        "ls", "mv", "cp", "rm", "mkdir", "find", "grep", "cat", "echo",
+        "chmod", "chown", "docker", "systemctl", "journalctl", "git", "tar",
+        "wget", "curl", "pip", "go", "buf", "protoc", "nvim", "vim",
+        "npm", "yarn", "sudo", "ss", "ip", "kill", "pkill", "ps", "env",
+        "export", "source", "fish", "bash", "sh", "python", "python3", "air",
+    ]
     first_word = text.split()[0] if text.split() else ""
-    return first_word in command_starters or text.startswith("sudo") or "\n" in text
+    return (
+        first_word in command_starters
+        or text.startswith("sudo")
+        or text.startswith("/")
+        or "\n" in text
+    )
 
 def main():
     if len(sys.argv) < 2:
@@ -44,10 +64,11 @@ def main():
         sys.exit(1)
 
     prompt = " ".join(sys.argv[1:])
+    system = load_agent_context()
 
     print(f"\033[90mAsking Qwen...\033[0m")
     try:
-        response = ask_ollama(prompt)
+        response = ask_ollama(prompt, system)
     except Exception as e:
         print(f"\033[31mError connecting to Ollama: {e}\033[0m")
         print("Is Ollama running? Try: ollama serve")
