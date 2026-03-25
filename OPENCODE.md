@@ -59,16 +59,16 @@ Create `~/.config/opencode/config.json`:
   "$schema": "https://opencode.ai/config.json",
   "model": "ollama/qwen2.5:3b",
   "autoshare": false,
-  "providers": {
+  "provider": {
     "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
       "name": "Ollama",
-      "baseURL": "http://localhost:11434/v1",
-      "apiKey": "ollama",
+      "options": {
+        "baseURL": "http://localhost:11434/v1"
+      },
       "models": {
         "qwen2.5:3b": {
-          "name": "Qwen 2.5 3B",
-          "contextLength": 32768,
-          "temperature": 0.2
+          "name": "Qwen 2.5 3B"
         }
       }
     }
@@ -76,13 +76,14 @@ Create `~/.config/opencode/config.json`:
 }
 ```
 
-To use a different model, change `"model"` and add it under `"models"`:
+> **Note:** The key is `"provider"` (singular), not `"providers"`. OpenCode 1.3.2 changed the schema — using `"providers"` will throw a config validation error.
+
+To add more models, extend the `"models"` block:
 
 ```json
-"qwen2.5:7b": {
-  "name": "Qwen 2.5 7B",
-  "contextLength": 32768,
-  "temperature": 0.2
+"models": {
+  "qwen2.5:3b": { "name": "Qwen 2.5 3B" },
+  "qwen2.5:7b": { "name": "Qwen 2.5 7B" }
 }
 ```
 
