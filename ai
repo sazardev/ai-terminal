@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""
+ai - Local terminal agent powered by Ollama + Qwen 2.5 3B
+Usage: ai "your instruction here"
+"""
+import sys
+import json
+import subprocess
+import urllib.request
+
+OLLAMA_URL = "http://localhost:11434/api/chat"
+MODEL = "qwen2.5:3b"
+
+SYSTEM = """You are a Linux terminal assistant.
+When the user asks to perform an action, respond ONLY with the bash command, no explanations, no markdown, no backticks.
+If the request is a question, answer concisely in English.
+If a single command is not enough, respond with a multi-line bash script.
+Never include destructive commands without warning first."""
+
+def ask_ollama(prompt):
+    data = json.dumps({
+        "model": MODEL,
+        "messages": [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": prompt}
+        ],
+        "stream": False
+    }).encode()
+
+    req = urllib.request.Request(OLLAMA_URL, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.loads(res.read())["message"]["content"].strip()
+
+def is_command(text):
+    command_starters = ["ls", "mv", "cp", "rm", "mkdir", "cd", "find", "grep",
+                        "cat", "echo", "chmod", "chown", "docker", "systemctl",
+                        "git", "tar", "wget", "curl", "pip", "npm", "sudo", "/"]
+    first_word = text.split()[0] if text.split() else ""
+    return first_word in command_starters or text.startswith("sudo") or "\n" in text
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: ai \"your instruction here\"")
+        sys.exit(1)
+
+    prompt = " ".join(sys.argv[1:])
+
+    print(f"\033[90mAsking Qwen...\033[0m")
+    try:
+        response = ask_ollama(prompt)
+    except Exception as e:
+        print(f"\033[31mError connecting to Ollama: {e}\033[0m")
+        print("Is Ollama running? Try: ollama serve")
+        sys.exit(1)
+
+    if is_command(response):
+        print(f"\033[33mCommand:\033[0m {response}")
+        confirm = input("\033[36mExecute? [y/N]: \033[0m").strip().lower()
+        if confirm in ("y", "yes"):
+            result = subprocess.run(response, shell=True, text=True, capture_output=True)
+            if result.stdout:
+                print(result.stdout)
+            if result.stderr:
+                print(f"\033[31m{result.stderr}\033[0m")
+        else:
+            print("Cancelled.")
+    else:
+        print(f"\n{response}\n")
+
+if __name__ == "__main__":
+    main()
